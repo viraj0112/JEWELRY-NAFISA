@@ -155,59 +155,62 @@ class _SearchDropdownState extends State<SearchDropdown> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
               ),
-              child: _currentQuery.isEmpty
-                  ? _buildInitialSuggestions()
-                  : _isLoading
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(16.0),
-                            child: CircularProgressIndicator(),
-                          ),
-                        )
-                      : _suggestions.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16.0),
-                                child: Text(
-                                  'No results found for "$_currentQuery"',
-                                  style: TextStyle(color: Colors.grey[600]),
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              shrinkWrap: true,
-                              padding: EdgeInsets.zero,
-                              itemCount: _suggestions.length,
-                              itemBuilder: (context, index) {
-                                final item = _suggestions[index];
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: Colors.grey[300],
-                                    backgroundImage: (item.image.isNotEmpty)
-                                        ? NetworkImage(item.image)
-                                        : null,
-                                    child: (item.image.isEmpty)
-                                        ? const Icon(Icons.image,
-                                            size: 18, color: Colors.white)
-                                        : null,
-                                  ),
-                                  title: Text(
-                                    item.productTitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    item.category ?? '',
-                                    style: TextStyle(color: Colors.grey[600]),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  onTap: () {
-                                    _selectSuggestion(item);
-                                  },
-                                );
-                              },
+              child: Material(
+                type: MaterialType.transparency,
+                child: _currentQuery.isEmpty
+                    ? _buildInitialSuggestions()
+                    : _isLoading
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(16.0),
+                              child: CircularProgressIndicator(),
                             ),
+                          )
+                        : _suggestions.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16.0),
+                                  child: Text(
+                                    'No results found for "$_currentQuery"',
+                                    style: TextStyle(color: Colors.grey[600]),
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                shrinkWrap: true,
+                                padding: EdgeInsets.zero,
+                                itemCount: _suggestions.length,
+                                itemBuilder: (context, index) {
+                                  final item = _suggestions[index];
+                                  return ListTile(
+                                    leading: CircleAvatar(
+                                      backgroundColor: Colors.grey[300],
+                                      backgroundImage: (item.image.isNotEmpty)
+                                          ? NetworkImage(item.image)
+                                          : null,
+                                      child: (item.image.isEmpty)
+                                          ? const Icon(Icons.image,
+                                              size: 18, color: Colors.white)
+                                          : null,
+                                    ),
+                                    title: Text(
+                                      item.productTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      item.category ?? '',
+                                      style: TextStyle(color: Colors.grey[600]),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: () {
+                                      _selectSuggestion(item);
+                                    },
+                                  );
+                                },
+                              ),
+              ),
             ),
           ),
         ),

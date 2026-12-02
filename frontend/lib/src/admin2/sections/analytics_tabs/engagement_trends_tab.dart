@@ -178,13 +178,16 @@ class _EngagementTrendsTabState extends State<EngagementTrendsTab>
                   : Colors.grey.shade300,
             ),
           ),
-          child: CheckboxListTile(
-            title: const Text('Compare weeks'),
-            value: comparisonEnabled,
-            onChanged: (value) => setState(() => comparisonEnabled = value!),
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            activeColor: Colors.purple,
+          child: Material(
+            type: MaterialType.transparency,
+            child: CheckboxListTile(
+              title: const Text('Compare weeks'),
+              value: comparisonEnabled,
+              onChanged: (value) => setState(() => comparisonEnabled = value!),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              activeColor: Colors.purple,
+            ),
           ),
         ),
 

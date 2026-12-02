@@ -89,8 +89,10 @@ class _FilterPanelState extends State<FilterPanel> {
             ),
           ],
         ),
-        child: Column(
-          children: [
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            children: [
             // Header
             Padding(
               padding: const EdgeInsets.all(16.0),
@@ -242,6 +244,7 @@ class _FilterPanelState extends State<FilterPanel> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

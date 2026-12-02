@@ -24,14 +24,17 @@ import 'package:jewelry_nafisa/src/widgets/quote_request_dialog.dart';
 import 'package:jewelry_nafisa/src/widgets/login_required_dialog.dart';
 import 'package:http/http.dart' as http;
 import 'dart:typed_data';
+import 'package:jewelry_nafisa/src/B2BScreens/b2b_theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class JewelryDetailScreen extends StatefulWidget {
   final JewelryItem jewelryItem;
+  final bool showFullCatalogDetails;
 
   const JewelryDetailScreen({
     super.key,
     required this.jewelryItem,
+    this.showFullCatalogDetails = false,
   });
 
   @override
@@ -838,8 +841,8 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              bool isWide = constraints.maxWidth > 800;
-              return isWide ? _buildWideLayout(context) : _buildNarrowLayout();
+              final bool isWide = constraints.maxWidth > 800;
+              return _buildPinterestLayout(context, isWide: isWide);
             },
           ),
         ),
@@ -847,352 +850,291 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
     );
   }
 
-  Widget _buildWideLayout(BuildContext context) {
-    // This is the "desktop" layout.
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-                tooltip: 'Close',
-              ),
-            ],
-          ),
+  Widget _buildPinterestLayout(BuildContext context, {required bool isWide}) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    // Image fills almost the top viewport (matching the 150% zoom look natively)
+    final double imageHeight = isWide
+        ? (screenHeight * 0.72).clamp(520.0, 680.0)
+        : (screenHeight * 0.54).clamp(380.0, 560.0);
+
+    return CustomScrollView(
+      slivers: [
+        // 1. PIN CARD (2-COLUMN CENTERED ON DESKTOP, STACKED ON MOBILE)
+        SliverToBoxAdapter(
+          child: isWide
+              ? _buildWidePinterestCard(context, imageHeight)
+              : _buildMobilePinterestCard(context, imageHeight),
         ),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 2,
-                child: SingleChildScrollView(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                  child: Column(
-                    children: [
-                      // --- ADDITION: Wrapped image with InteractiveViewer for zoom ---
-                      Consumer<UserProfileProvider>(
-                        builder: (context, userProfile, child) {
-                          // Donors-only lock disabled via _donorImageLockEnabled
-                          // — every uploaded image is now visible to all users.
-                          final bool isLocked = _donorImageLockEnabled &&
-                              !userProfile.isMember &&
-                              _selectedImageIndex > 0;
 
-                          return AspectRatio(
-                            aspectRatio: widget.jewelryItem.aspectRatio,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                PageView.builder(
-                                  controller: _pageController,
-                                  itemCount: _imageUrls.length,
-                                  onPageChanged: (index) {
-                                    setState(() {
-                                      _selectedImageIndex = index;
-                                      // Update thumbnail scroll if needed
-                                      if (index < _thumbnailStartIndex) {
-                                        _thumbnailStartIndex = index;
-                                      } else if (index >=
-                                          _thumbnailStartIndex + 3) {
-                                        _thumbnailStartIndex = index - 2;
-                                      }
-                                    });
-                                  },
-                                  itemBuilder: (context, index) {
-                                    // Lock disabled via _donorImageLockEnabled
-                                    // so all uploaded images show unblurred.
-                                    final bool isImageLocked =
-                                        _donorImageLockEnabled &&
-                                            !userProfile.isMember &&
-                                            index > 0;
-
-                                    return InteractiveViewer(
-                                      minScale: 1.0,
-                                      maxScale: isImageLocked
-                                          ? 1.0
-                                          : 4.0, // Disable zoom if locked
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(16),
-                                        child: ImageFiltered(
-                                          imageFilter: ImageFilter.blur(
-                                            sigmaX: isImageLocked ? 10.0 : 0.0,
-                                            sigmaY: isImageLocked ? 10.0 : 0.0,
-                                          ),
-                                          child: CachedNetworkImage(
-                                            imageUrl: _imageUrls[index],
-                                            fit: BoxFit.cover,
-                                            errorWidget: (_, __, ___) =>
-                                                const Center(
-                                                    child: Icon(
-                                                        Icons.broken_image,
-                                                        size: 48)),
-                                            placeholder: (context, url) =>
-                                                createBlurUpPlaceholder(),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                if (isLocked)
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.6),
-                                      borderRadius: BorderRadius.circular(30),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.lock, color: Colors.white),
-                                        SizedBox(width: 8),
-                                        Text(
-                                          "Donors Only",
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                // --- ADDITION: Desktop Navigation Arrows ---
-                                if (_imageUrls.length > 1) ...[
-                                  Positioned(
-                                    left: 16,
-                                    child: IconButton(
-                                      onPressed: _selectedImageIndex > 0
-                                          ? () {
-                                              _pageController.previousPage(
-                                                duration: const Duration(
-                                                    milliseconds: 300),
-                                                curve: Curves.easeInOut,
-                                              );
-                                            }
-                                          : null,
-                                      icon: const Icon(Icons.arrow_back_ios,
-                                          color: Colors.white),
-                                      style: IconButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.black.withValues(alpha: 0.5),
-                                        padding: const EdgeInsets.all(12),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    right: 16,
-                                    child: IconButton(
-                                      onPressed: _selectedImageIndex <
-                                              _imageUrls.length - 1
-                                          ? () {
-                                              _pageController.nextPage(
-                                                duration: const Duration(
-                                                    milliseconds: 300),
-                                                curve: Curves.easeInOut,
-                                              );
-                                            }
-                                          : null,
-                                      icon: const Icon(Icons.arrow_forward_ios,
-                                          color: Colors.white),
-                                      style: IconButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.black.withValues(alpha: 0.5),
-                                        padding: const EdgeInsets.all(12),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                // --- END ADDITION ---
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                      // --- END ADDITION ---
-                      const SizedBox(height: 16),
-                      _buildContentSection(context),
-                    ],
+        // 2. MORE LIKE THIS HEADING
+        SliverToBoxAdapter(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isWide ? 1320 : double.infinity,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24.0, 32.0, 24.0, 16.0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    "More like this",
+                    textAlign: isWide ? TextAlign.center : TextAlign.start,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 24,
+                          color: B2BColors.ink,
+                        ),
                   ),
                 ),
               ),
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
-                      child: Text("More like this",
-                          style: Theme.of(context).textTheme.titleLarge),
-                    ),
-                    Expanded(
-                        child: _buildSimilarItemsGrid(
-                            isSliver: false)), // Pass false for non-sliver
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
+        ),
+
+        // 3. MORE LIKE THIS IMAGES GRID STARTING BELOW
+        SliverToBoxAdapter(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isWide ? 1320 : double.infinity,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: _buildSimilarItemsGrid(isSliver: false),
+              ),
+            ),
+          ),
+        ),
+
+        const SliverToBoxAdapter(
+          child: SizedBox(height: 56),
         ),
       ],
     );
   }
 
-  Widget _buildNarrowLayout() {
-    return DefaultTabController(
-      length: 2,
-      child: CustomScrollView(
-        slivers: [
-          // ---------------- IMAGE SLIVER ----------------
-          SliverAppBar(
-            expandedHeight: 400,
-            pinned: true,
-            stretch: true,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            leading: Container(
-              margin: const EdgeInsets.all(8.0),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.4),
-                shape: BoxShape.circle,
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                padding: EdgeInsets.zero,
-                onPressed: () => Navigator.of(context).pop(),
-              ),
+  Widget _buildWidePinterestCard(BuildContext context, double imageHeight) {
+    final item = _fullProductDetails ?? widget.jewelryItem;
+    final bool showFullDetails = _detailsRevealed;
+    final bool showTitle = _detailsRevealed;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: 1320,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 24,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-            flexibleSpace: FlexibleSpaceBar(
-              background: Consumer<UserProfileProvider>(
-                builder: (context, userProfile, child) {
-                  // Donors-only lock disabled via _donorImageLockEnabled —
-                  // every uploaded image is now visible to all users.
-                  final bool isLocked = _donorImageLockEnabled &&
-                      !userProfile.isMember &&
-                      _selectedImageIndex > 0;
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // LEFT: IMAGE COLUMN (Takes ~50% of the card)
+                Expanded(
+                  flex: 5,
+                  child: Container(
+                    color: Theme.of(context).cardColor,
+                    padding: const EdgeInsets.all(20.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          height: imageHeight,
+                          child: _buildHeroImage(context, isWide: true),
+                        ),
+                        if (_imageUrls.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12.0),
+                            child: _buildImageThumbnails(),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
 
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      PageView.builder(
-                        controller: _pageController,
-                        itemCount: _imageUrls.length,
-                        onPageChanged: (index) {
-                          setState(() {
-                            _selectedImageIndex = index;
-                            if (index < _thumbnailStartIndex) {
-                              _thumbnailStartIndex = index;
-                            } else if (index >= _thumbnailStartIndex + 3) {
-                              _thumbnailStartIndex = index - 2;
-                            }
-                          });
-                        },
-                        itemBuilder: (context, index) {
-                          // Lock disabled via _donorImageLockEnabled so all
-                          // uploaded images are shown unblurred.
-                          final bool isImageLocked = _donorImageLockEnabled &&
-                              !userProfile.isMember &&
-                              index > 0;
+                // Vertical divider
+                Container(
+                  width: 1,
+                  height: imageHeight,
+                  color: const Color(0xFFF0F0F0),
+                ),
 
-                          return InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: isImageLocked ? 1.0 : 4.0,
-                            child: ImageFiltered(
-                              imageFilter: ImageFilter.blur(
-                                sigmaX: isImageLocked ? 10.0 : 0.0,
-                                sigmaY: isImageLocked ? 10.0 : 0.0,
+                // RIGHT: DETAILS COLUMN (Takes ~50% of the card)
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.all(36.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Top bar: Like + count, Info, Share, Save (Bookmark), and Red Save Button
+                        _buildTopActionBar(isWide: true),
+                        const SizedBox(height: 24),
+
+                        // Title
+                        Text(
+                          showTitle ? item.productTitle : "Jewellery Design",
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 28,
+                                color: B2BColors.ink,
                               ),
-                              child: CachedNetworkImage(
-                                imageUrl: _imageUrls[index],
-                                fit: BoxFit.cover,
-                                placeholder: (_, __) =>
-                                    createBlurUpPlaceholder(),
-                                errorWidget: (_, __, ___) => const Center(
-                                    child: Icon(Icons.broken_image)),
+                        ),
+
+                        // Price
+                        if (item.price != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '₹${item.price}',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: B2BColors.primary,
+                            ),
+                          ),
+                        ],
+
+                        const SizedBox(height: 24),
+
+                        // Prominent CTA Button (like "Visit site" in Pinterest)
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: _detailsRevealed
+                                ? () => _showQuotePopup(context)
+                                : () => _onGetDetailsPressed(context),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: B2BColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(28),
+                              ),
+                              elevation: 0,
+                            ),
+                            child: Text(
+                              _detailsRevealed
+                                  ? _ctaButtonText
+                                  : (_isInstantProduct
+                                      ? 'Know price'
+                                      : 'Get Details'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
                               ),
                             ),
-                          );
-                        },
-                      ),
-                      if (isLocked)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.lock, color: Colors.white),
-                              SizedBox(width: 8),
-                              Text(
-                                "Donors Only",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
                           ),
                         ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
 
-          // ---------------- TAB BAR (SEPARATE SLIVER) ----------------
-          SliverToBoxAdapter(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(40),
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      const Color.fromARGB(255, 194, 201, 198),
-                      const Color(0xFF006435).withValues(alpha: 0.6),
-                    ],
+                        const SizedBox(height: 24),
+
+                        // Jewelry Details Section Open There!
+                        _buildJewelryDetailsSection(
+                            context, item, showFullDetails),
+                      ],
+                    ),
                   ),
                 ),
-                child: const TabBar(
-                  indicator: BoxDecoration(), // removes underline completely
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  labelColor: Colors.white, // active tab text
-                  unselectedLabelColor: Colors.black, // inactive tab text
-                  labelStyle: TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                  tabs: [
-                    Tab(text: 'Details'),
-                    Tab(text: 'More Like This'),
-                  ],
-                ),
-              ),
+              ],
             ),
           ),
+        ),
+      ),
+    );
+  }
 
-          // ---------------- TAB CONTENT ----------------
-          SliverFillRemaining(
-            child: TabBarView(
+  Widget _buildMobilePinterestCard(BuildContext context, double imageHeight) {
+    final item = _fullProductDetails ?? widget.jewelryItem;
+    final bool showFullDetails = _detailsRevealed;
+    final bool showTitle = _detailsRevealed;
+
+    return Container(
+      color: Colors.white,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Hero Image taking >50% of screen height
+          SizedBox(
+            height: imageHeight,
+            child: _buildHeroImage(context, isWide: false),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SingleChildScrollView(
-                  child: _buildContentSection(context),
+                _buildTopActionBar(isWide: false),
+                const SizedBox(height: 12),
+                Text(
+                  showTitle ? item.productTitle : "Jewellery Design",
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: B2BColors.ink,
+                      ),
                 ),
-                _buildSimilarItemsGrid(isSliver: false),
+                if (item.price != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '₹${item.price}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: B2BColors.primary,
+                    ),
+                  ),
+                ],
+                if (_imageUrls.length > 1) ...[
+                  const SizedBox(height: 12),
+                  _buildImageThumbnails(),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _detailsRevealed
+                        ? () => _showQuotePopup(context)
+                        : () => _onGetDetailsPressed(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: B2BColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      _detailsRevealed
+                          ? _ctaButtonText
+                          : (_isInstantProduct ? 'Know price' : 'Get Details'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _buildJewelryDetailsSection(
+                    context, item, showFullDetails),
               ],
             ),
           ),
@@ -1201,68 +1143,197 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
     );
   }
 
-  Widget _buildContentSection(BuildContext context) {
-    final theme = Theme.of(context);
-    // Use full product details if available, otherwise use initial item
-    final item = _fullProductDetails ?? widget.jewelryItem;
-
-    final bool showTitle = _detailsRevealed;
-    final bool showFullDetails = _detailsRevealed;
-    return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Updated Row with thumbnails and action buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildImageThumbnails(), // Thumbnails on the left
-              Row(
-                children: _buildActionButtons(), // Action buttons on the right
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            showTitle ? item.productTitle : "Jewellery Design",
-            style: theme.textTheme.headlineMedium,
-          ),
-          if (item.price != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4.0),
-              child: Text(
-                '₹${item.price}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontStyle: FontStyle.italic,
+  Widget _buildTopActionBar({required bool isWide}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        // Left Action Icons
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 1. Like with count
+            InkWell(
+              onTap: _isLiking ? null : _toggleLike,
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_isLiking)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(
+                        _userLiked ? Icons.favorite : Icons.favorite_border,
+                        color: _userLiked ? Colors.red : Colors.black87,
+                        size: 22,
+                      ),
+                    if (_likeCount > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        '$_likeCount',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
-          if (_likeCount > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              '$_likeCount ${_likeCount == 1 ? 'like' : 'likes'}',
-              style:
-                  theme.textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
+            const SizedBox(width: 4),
+
+            // 2. Info icon (in place of comment icon)
+            IconButton(
+              icon: const Icon(Icons.info_outline, size: 22),
+              onPressed: () {
+                // Focus / info
+              },
+              tooltip: 'Jewelry Details',
+            ),
+            const SizedBox(width: 4),
+
+            // 3. Share icon
+            IconButton(
+              icon: _isSharing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.share_outlined, size: 22),
+              onPressed: _isSharing ? null : _shareItem,
+              tooltip: 'Share',
+            ),
+            const SizedBox(width: 4),
+
+            // 4. Save to board icon (bookmark)
+            IconButton(
+              icon: _isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.bookmark_add_outlined, size: 22),
+              onPressed: _isSaving ? null : _saveToBoard,
+              tooltip: 'Save to Board',
             ),
           ],
-          const SizedBox(height: 24),
+        ),
+
+        // Right: Red Save Button (Pinterest red)
+      //   ElevatedButton(
+      //     onPressed: _isSaving ? null : _saveToBoard,
+      //     style: ElevatedButton.styleFrom(
+      //       backgroundColor: const Color(0xFFE60023),
+      //       foregroundColor: Colors.white,
+      //       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      //       shape: RoundedRectangleBorder(
+      //         borderRadius: BorderRadius.circular(24),
+      //       ),
+      //       elevation: 0,
+      //     ),
+      //     child: _isSaving
+      //         ? const SizedBox(
+      //             width: 16,
+      //             height: 16,
+      //             child: CircularProgressIndicator(
+      //               strokeWidth: 2,
+      //               valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+      //             ),
+      //           )
+      //         : const Text(
+      //             'Save',
+      //             style: TextStyle(
+      //               fontWeight: FontWeight.bold,
+      //               fontSize: 14,
+      //             ),
+      //           ),
+      //   ),
+      ],
+    );
+  }
+
+  List<Widget> _buildRequestedCatalogRows(JewelryItem item) {
+    const fields = <String, String>{
+      'Product Title': 'Product Title:',
+      'Description': 'Description:',
+      'Product Type': 'Product Type:',
+      'Gender': 'Gender:',
+      'Plating': 'Plating:',
+      'Enamel Work': 'Enamel Work:',
+      'Customizable': 'Customizable:',
+      'Plain': 'Plain:',
+      'Studded': 'Studded:',
+    };
+    return [
+      for (final entry in fields.entries)
+        if (_formatCatalogValue(item.rawProductData[entry.key]).isNotEmpty)
+          _buildDetailRow(
+              entry.value, _formatCatalogValue(item.rawProductData[entry.key])),
+    ];
+  }
+
+  String _formatCatalogValue(dynamic value) {
+    if (value == null) return '';
+    final values = value is Iterable ? value : [value];
+    return values
+        .map((part) => part.toString().trim())
+        .where((part) => part.isNotEmpty && part.toLowerCase() != 'null')
+        .join(', ');
+  }
+
+  Widget _buildJewelryDetailsSection(
+      BuildContext context, JewelryItem item, bool showFullDetails) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9F9F9),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEEEEEE)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, size: 20, color: B2BColors.primary),
+              const SizedBox(width: 8),
+              Text(
+                "Jewelry Details",
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: B2BColors.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: Color(0xFFEAEAEA)),
+          const SizedBox(height: 12),
           if (showFullDetails) ...[
-            Text("Product Details", style: theme.textTheme.titleLarge),
-            const SizedBox(height: 12),
+            if (widget.showFullCatalogDetails)
+              ..._buildRequestedCatalogRows(item),
             if (item.metalPurity != null && item.metalPurity!.isNotEmpty)
-              _buildDetailRow("Metal Purity: ", item.metalPurity!),
+              _buildDetailRow("Metal Purity:", item.metalPurity!),
             if (item.goldWeight != null && item.goldWeight!.isNotEmpty)
-              _buildDetailRow("Metal Weight: ", item.goldWeight!),
+              _buildDetailRow("Metal Weight:", item.goldWeight!),
             if (item.metalWeight != null && item.metalWeight!.isNotEmpty)
-              _buildDetailRow("Metal Weight: ", item.metalWeight!),
+              _buildDetailRow("Metal Weight:", item.metalWeight!),
             if (item.metalColor != null && item.metalColor!.isNotEmpty)
-              _buildDetailRow("Metal Color: ", item.metalColor!),
+              _buildDetailRow("Metal Color:", item.metalColor!),
             if (item.metalFinish != null && item.metalFinish!.isNotEmpty)
-              _buildDetailRow("Metal Finish: ", item.metalFinish!),
+              _buildDetailRow("Metal Finish:", item.metalFinish!),
             if (item.metalType != null && item.metalType!.isNotEmpty)
-              _buildDetailRow("Metal Type: ", item.metalType!),
+              _buildDetailRow("Metal Type:", item.metalType!),
             ...(() {
               if (item.stoneType != null) {
                 final stoneTypeValue = _filterAndJoinList(item.stoneType);
@@ -1276,7 +1347,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stoneColor != null) {
                 final stoneColorValue = _filterAndJoinList(item.stoneColor);
                 if (stoneColorValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Color: ", stoneColorValue)];
+                  return [_buildDetailRow("Stone Color:", stoneColorValue)];
                 }
               }
               return <Widget>[];
@@ -1285,7 +1356,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stoneCount != null) {
                 final stoneCountValue = _filterAndJoinList(item.stoneCount);
                 if (stoneCountValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Count: ", stoneCountValue)];
+                  return [_buildDetailRow("Stone Count:", stoneCountValue)];
                 }
               }
               return <Widget>[];
@@ -1294,7 +1365,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stonePurity != null) {
                 final stonePurityValue = _filterAndJoinList(item.stonePurity);
                 if (stonePurityValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Purity: ", stonePurityValue)];
+                  return [_buildDetailRow("Stone Purity:", stonePurityValue)];
                 }
               }
               return <Widget>[];
@@ -1303,7 +1374,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stoneQuality != null) {
                 final stoneQualityValue = _filterAndJoinList(item.stoneQuality);
                 if (stoneQualityValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Quality: ", stoneQualityValue)];
+                  return [_buildDetailRow("Stone Quality:", stoneQualityValue)];
                 }
               }
               return <Widget>[];
@@ -1312,7 +1383,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stoneCut != null) {
                 final stoneCutValue = _filterAndJoinList(item.stoneCut);
                 if (stoneCutValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Cut", stoneCutValue)];
+                  return [_buildDetailRow("Stone Cut:", stoneCutValue)];
                 }
               }
               return <Widget>[];
@@ -1321,7 +1392,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stoneUsed != null) {
                 final stoneUsedValue = _filterAndJoinList(item.stoneUsed);
                 if (stoneUsedValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Used: ", stoneUsedValue)];
+                  return [_buildDetailRow("Stone Used:", stoneUsedValue)];
                 }
               }
               return <Widget>[];
@@ -1330,7 +1401,7 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               if (item.stoneWeight != null) {
                 final stoneWeightValue = _filterAndJoinList(item.stoneWeight);
                 if (stoneWeightValue.isNotEmpty) {
-                  return [_buildDetailRow("Stone Weight: ", stoneWeightValue)];
+                  return [_buildDetailRow("Stone Weight:", stoneWeightValue)];
                 }
               }
               return <Widget>[];
@@ -1340,36 +1411,352 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
                 final stoneSettingValue = _filterAndJoinList(item.stoneSetting);
                 if (stoneSettingValue.isNotEmpty) {
                   return [
-                    _buildDetailRow("Stone Settings: ", stoneSettingValue)
+                    _buildDetailRow("Stone Settings:", stoneSettingValue)
                   ];
                 }
               }
               return <Widget>[];
             })(),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => _showQuotePopup(context),
-                child: Text(_ctaButtonText),
-              ),
-            ),
           ] else ...[
             Text(
               'Unlock detailed product specifications by using a credit.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => _onGetDetailsPressed(context),
-                child: Text(_isInstantProduct ? 'Know price' : 'Get Details'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: B2BColors.inkSoft,
               ),
             ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildHeroImage(BuildContext context, {required bool isWide}) {
+    return Consumer<UserProfileProvider>(
+      builder: (context, userProfile, child) {
+        final bool isLocked = _donorImageLockEnabled &&
+            !userProfile.isMember &&
+            _selectedImageIndex > 0;
+
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(isWide ? 32 : 0),
+          child: Stack(
+            fit: StackFit.expand,
+            alignment: Alignment.center,
+            children: [
+              PageView.builder(
+                controller: _pageController,
+                itemCount: _imageUrls.length,
+                onPageChanged: (index) {
+                  setState(() {
+                    _selectedImageIndex = index;
+                    if (index < _thumbnailStartIndex) {
+                      _thumbnailStartIndex = index;
+                    } else if (index >= _thumbnailStartIndex + 3) {
+                      _thumbnailStartIndex = index - 2;
+                    }
+                  });
+                },
+                itemBuilder: (context, index) {
+                  final bool isImageLocked = _donorImageLockEnabled &&
+                      !userProfile.isMember &&
+                      index > 0;
+
+                  return InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: isImageLocked ? 1.0 : 4.0,
+                    child: Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(isWide ? 24 : 0),
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(
+                            sigmaX: isImageLocked ? 10.0 : 0.0,
+                            sigmaY: isImageLocked ? 10.0 : 0.0,
+                          ),
+                          child: CachedNetworkImage(
+                            imageUrl: _imageUrls[index],
+                            fit: BoxFit.contain,
+                            memCacheWidth: 1200,
+                            errorWidget: (_, __, ___) => const Center(
+                              child: Icon(Icons.broken_image, size: 48),
+                            ),
+                            placeholder: (context, url) =>
+                                createBlurUpPlaceholder(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              if (isLocked)
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.lock, color: Colors.white),
+                        SizedBox(width: 8),
+                        Text(
+                          "Donors Only",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // Back button on top-left (White circle matching Pinterest)
+              Positioned(
+                top: 16,
+                left: 16,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.black87),
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Back',
+                  ),
+                ),
+              ),
+
+              // Magnifying / zoom button on bottom-right (Interactive)
+              Positioned(
+                bottom: 16,
+                right: 16,
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.95),
+                  shape: const CircleBorder(),
+                  elevation: 3,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _openFullScreenImageZoom(
+                        context, _selectedImageIndex),
+                    child: const Tooltip(
+                      message: 'Magnify / Zoom',
+                      child: Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.zoom_in,
+                            size: 22, color: Colors.black87),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Navigation arrows if multiple images
+              if (_imageUrls.length > 1) ...[
+                Positioned(
+                  left: 16,
+                  child: IconButton(
+                    onPressed: _selectedImageIndex > 0
+                        ? () {
+                            _pageController.previousPage(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            );
+                          }
+                        : null,
+                    icon: const Icon(Icons.arrow_back_ios_new,
+                        color: Colors.black87, size: 18),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.9),
+                      padding: const EdgeInsets.all(10),
+                      elevation: 2,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 16,
+                  child: IconButton(
+                    onPressed: _selectedImageIndex < _imageUrls.length - 1
+                        ? () {
+                            _pageController.nextPage(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            );
+                          }
+                        : null,
+                    icon: const Icon(Icons.arrow_forward_ios,
+                        color: Colors.black87, size: 18),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.9),
+                      padding: const EdgeInsets.all(10),
+                      elevation: 2,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _openFullScreenImageZoom(BuildContext context, int initialIndex) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.94),
+      builder: (dialogContext) {
+        int currentIndex = initialIndex;
+        final pageController = PageController(initialPage: initialIndex);
+
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Fullscreen Zoomable Image Pager
+                  PageView.builder(
+                    controller: pageController,
+                    itemCount: _imageUrls.length,
+                    onPageChanged: (index) {
+                      setDialogState(() => currentIndex = index);
+                      setState(() => _selectedImageIndex = index);
+                    },
+                    itemBuilder: (context, index) {
+                      return Center(
+                        child: InteractiveViewer(
+                          minScale: 1.0,
+                          maxScale: 6.0,
+                          clipBehavior: Clip.none,
+                          child: CachedNetworkImage(
+                            imageUrl: _imageUrls[index],
+                            fit: BoxFit.contain,
+                            memCacheWidth: 1600,
+                            placeholder: (context, url) =>
+                                createBlurUpPlaceholder(),
+                            errorWidget: (_, __, ___) => const Center(
+                              child: Icon(Icons.broken_image,
+                                  size: 64, color: Colors.white70),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // Top Action Bar with Counter and Close Button
+                  Positioned(
+                    top: 20,
+                    left: 20,
+                    right: 20,
+                    child: SafeArea(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          if (_imageUrls.length > 1)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                              child: Text(
+                                '${currentIndex + 1} / ${_imageUrls.length}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          IconButton(
+                            icon: const Icon(Icons.close,
+                                color: Colors.white, size: 28),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Colors.black.withValues(alpha: 0.6),
+                              padding: const EdgeInsets.all(10),
+                            ),
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            tooltip: 'Close Zoom',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Navigation Arrows
+                  if (_imageUrls.length > 1) ...[
+                    if (currentIndex > 0)
+                      Positioned(
+                        left: 20,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: IconButton(
+                            icon: const Icon(Icons.arrow_back_ios_new,
+                                color: Colors.white, size: 24),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Colors.black.withValues(alpha: 0.5),
+                              padding: const EdgeInsets.all(12),
+                            ),
+                            onPressed: () {
+                              pageController.previousPage(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeInOut,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    if (currentIndex < _imageUrls.length - 1)
+                      Positioned(
+                        right: 20,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: IconButton(
+                            icon: const Icon(Icons.arrow_forward_ios,
+                                color: Colors.white, size: 24),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Colors.black.withValues(alpha: 0.5),
+                              padding: const EdgeInsets.all(12),
+                            ),
+                            onPressed: () {
+                              pageController.nextPage(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeInOut,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -1411,10 +1798,6 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
   }
 
   Widget _buildImageThumbnails() {
-    // Previously hard-disabled to show a single image. Re-enabled so every
-    // uploaded image for the product is visible/navigable via thumbnails.
-    // return const SizedBox.shrink();
-
     // Only a single image → nothing to page through.
     if (_imageUrls.length <= 1) return const SizedBox.shrink();
 
@@ -1423,11 +1806,10 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
     final maxStartIndex = _imageUrls.length - visibleCount;
 
     return SizedBox(
-      width:
-          270, // Increased width: 3 thumbnails (60x3=180) + margins (8x6=48) + arrows (2x16=32)
       height: 60,
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Left Arrow
           if (_imageUrls.length > 3)
@@ -1438,7 +1820,6 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               onPressed: _thumbnailStartIndex > 0
                   ? () {
                       setState(() {
-                        // Jump back by 3 images (but not below 0)
                         _thumbnailStartIndex =
                             (_thumbnailStartIndex - 3).clamp(0, maxStartIndex);
                       });
@@ -1503,7 +1884,6 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
               onPressed: _thumbnailStartIndex < maxStartIndex
                   ? () {
                       setState(() {
-                        // Jump forward by 3 images (but not beyond max)
                         _thumbnailStartIndex =
                             (_thumbnailStartIndex + 3).clamp(0, maxStartIndex);
                       });
@@ -1518,46 +1898,6 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
         ],
       ),
     );
-  }
-
-  List<Widget> _buildActionButtons() {
-    final iconColor = Theme.of(context).iconTheme.color;
-    return [
-      IconButton(
-        onPressed: _isLiking ? null : _toggleLike,
-        icon: _isLiking
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : Icon(
-                _userLiked ? Icons.favorite : Icons.favorite_border,
-                color: _userLiked ? Colors.red : iconColor,
-              ),
-        tooltip: _userLiked ? 'Unlike' : 'Like',
-      ),
-      IconButton(
-        onPressed: _isSharing ? null : _shareItem,
-        icon: _isSharing
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.share_outlined),
-        tooltip: 'Share',
-      ),
-      IconButton(
-        onPressed: _isSaving ? null : _saveToBoard,
-        icon: _isSaving
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.bookmark_add_outlined),
-        tooltip: 'Save to Board',
-      ),
-    ];
   }
 
   Widget _buildSimilarItemsGrid({bool isSliver = false}) {
@@ -1584,18 +1924,17 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
         }
 
         final items = snapshot.data!;
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final int columnCount = screenWidth > 800
+            ? (screenWidth / 250).floor().clamp(4, 5)
+            : (screenWidth / 170).floor().clamp(2, 3);
         Widget gridWidget = MasonryGridView.count(
-          // --- MODIFICATION: Set physics based on context ---
-          // If it's in a tab (not sliver), it needs its own scroll physics.
-          // If it was a sliver, it shouldn't scroll independently.
-          physics: isSliver
-              ? const NeverScrollableScrollPhysics()
-              : const AlwaysScrollableScrollPhysics(),
-          shrinkWrap: isSliver, // Still true if it's a sliver
-          crossAxisCount:
-              (MediaQuery.of(context).size.width / 180).floor().clamp(2, 4),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
+          physics: const NeverScrollableScrollPhysics(),
+          shrinkWrap: true,
+          crossAxisCount: columnCount,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
           itemCount: items.length,
           itemBuilder: (context, index) {
             final item = items[index];
@@ -1604,9 +1943,15 @@ class _JewelryDetailScreenState extends State<JewelryDetailScreen> {
                 openProduct(context, item, from: items);
               },
               child: Card(
+                elevation: 0,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: B2BColors.border),
+                ),
                 clipBehavior: Clip.antiAlias,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.zero,
+                child: AspectRatio(
+                  aspectRatio: item.aspectRatio,
                   child: _similarItemImage(item.image),
                 ),
               ),

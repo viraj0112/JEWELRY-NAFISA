@@ -205,11 +205,15 @@ class FloatingFilterConfig {
 class FloatingFilterOverlay extends StatefulWidget {
   final Widget child;
   final FloatingFilterConfig config;
+  final bool showScrollToTop;
+  final VoidCallback? onScrollToTop;
 
   const FloatingFilterOverlay({
     super.key,
     required this.child,
     required this.config,
+    this.showScrollToTop = false,
+    this.onScrollToTop,
   });
 
   @override
@@ -316,6 +320,44 @@ class _FloatingFilterOverlayState extends State<FloatingFilterOverlay>
             bottom: isMobile ? 16 : null, // Bottom on mobile
             top: isMobile ? null : MediaQuery.of(context).size.height * 0.38,
             child: _buildFloatingButton(isMobile),
+          ),
+
+        // Floating Back-to-Top button on the right side
+        if (!_isPanelOpen &&
+            widget.showScrollToTop &&
+            widget.onScrollToTop != null)
+          Positioned(
+            right: isMobile ? 16 : 24,
+            bottom: isMobile ? 76 : 28,
+            child: Material(
+              color: _green,
+              shape: const CircleBorder(),
+              elevation: 6,
+              shadowColor: _green.withValues(alpha: 0.5),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onScrollToTop,
+                child: Tooltip(
+                  message: 'Back to top',
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: B2BColors.gold.withValues(alpha: 0.7),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.arrow_upward_rounded,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
       ],
     );
@@ -488,27 +530,30 @@ class _FloatingFilterPanel extends StatelessWidget {
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeader(context),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHierarchyFilters(context),
-                    // ── Advanced Filters ───────────────────────────────────────────
-                    _buildAdvancedFilters(context),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(context),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHierarchyFilters(context),
+                      // ── Advanced Filters ───────────────────────────────────────────
+                      _buildAdvancedFilters(context),
 
-                    const SizedBox(height: 24),
-                  ],
+                      const SizedBox(height: 24),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            _buildActionButtons(context),
-          ],
+              _buildActionButtons(context),
+            ],
+          ),
         ),
       ),
     );
@@ -1046,19 +1091,41 @@ class _FloatingFilterPanel extends StatelessWidget {
     required String selected,
     required void Function(String) onChanged,
   }) {
-    if (options.isEmpty) {
+    // Options can be collected from multiple tables. Collapse whitespace and
+    // case variants (especially a stored `All `) before rendering the chips.
+    final optionByKey = <String, String>{};
+    var hasAll = false;
+    for (final rawOption in options) {
+      final option = rawOption.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (option.isEmpty) continue;
+      if (option.toLowerCase() == 'all') {
+        hasAll = true;
+        continue;
+      }
+      optionByKey.putIfAbsent(option.toLowerCase(), () => option);
+    }
+    final displayOptions = <String>[
+      if (hasAll || options.isNotEmpty) 'All',
+      ...optionByKey.values,
+    ];
+
+    if (displayOptions.isEmpty) {
       return const Text('No options',
           style: TextStyle(fontSize: 12, color: Colors.grey));
     }
     return Wrap(
       spacing: 6,
       runSpacing: 8,
-      children: options.map((option) {
+      children: displayOptions.map((option) {
+        final isSelected = selected.trim().toLowerCase() == 'all'
+            ? option == 'All'
+            : selected.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase() ==
+                option.toLowerCase();
         return _FilterChip(
           label: option,
-          isSelected: selected == option,
+          isSelected: isSelected,
           onTap: () {
-            if (selected != option) onChanged(option);
+            if (!isSelected) onChanged(option);
           },
         );
       }).toList(),
