@@ -140,6 +140,8 @@ class _ProductSwipePagerState extends State<ProductSwipePager> {
                           key: ValueKey(index),
                           preview: _items[index],
                           full: _fullItem(index),
+                          showFullCatalogDetails:
+                              widget.browse.showFullCatalogDetails,
                         )
                       : _ProductPreview(item: _items[index]),
                 ),
@@ -176,10 +178,11 @@ class _ProductSwipePagerState extends State<ProductSwipePager> {
 /// The settled page: the full product once loaded, its preview until then.
 class _FullProductPage extends StatelessWidget {
   const _FullProductPage(
-      {super.key, required this.preview, required this.full});
+      {super.key, required this.preview, required this.full, required this.showFullCatalogDetails});
 
   final JewelryItem preview;
   final Future<JewelryItem?> full;
+  final bool showFullCatalogDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -236,6 +239,7 @@ class _FullProductPage extends StatelessWidget {
         return JewelryDetailScreen(
           key: ValueKey(item.uid ?? item.id),
           jewelryItem: item,
+          showFullCatalogDetails: showFullCatalogDetails,
         );
       },
     );

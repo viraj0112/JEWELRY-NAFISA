@@ -406,8 +406,10 @@ class _HomePageState extends State<HomePage> {
             border: Border.all(
                 color: selected ? B2BColors.primary : B2BColors.border),
           ),
-          child: ListTile(
-            onTap: () => _toggleSelected(item.id),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              onTap: () => _toggleSelected(item.id),
             leading: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -474,6 +476,7 @@ class _HomePageState extends State<HomePage> {
                     style: const TextStyle(fontSize: 12)),
               ],
             ),
+          ),
           ),
         );
       },

@@ -35,6 +35,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   final List<JewelryItem> _products = [];
   final List<JewelryItem> _allProducts = [];
   late ScrollController _scrollController;
+  bool _showScrollToTop = false;
+  static const double _scrollToTopThreshold = 120.0;
   bool _isLoading = true;
   bool _isLoadingMore = false;
   int _displayedCount = 100;
@@ -282,12 +284,27 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >=
+    final pixels = _scrollController.position.pixels;
+    final shouldShowTop = pixels > _scrollToTopThreshold;
+    if (_showScrollToTop != shouldShowTop) {
+      setState(() => _showScrollToTop = shouldShowTop);
+    }
+
+    if (pixels >=
             _scrollController.position.maxScrollExtent - 500 &&
         !_isLoadingMore &&
         _displayedCount < _allProducts.length) {
       _loadMoreProducts();
     }
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _loadMoreProducts() async {
@@ -1032,6 +1049,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   Expanded(
                     child: FloatingFilterOverlay(
                       config: filterConfig,
+                      showScrollToTop: _showScrollToTop,
+                      onScrollToTop: _scrollToTop,
                       child: _buildScrollableBody(),
                     ),
                   ),
@@ -1055,6 +1074,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           Expanded(
             child: FloatingFilterOverlay(
               config: filterConfig,
+              showScrollToTop: _showScrollToTop,
+              onScrollToTop: _scrollToTop,
               child: _buildScrollableBody(),
             ),
           ),
@@ -1360,6 +1381,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ],
             ),
           ),
+          if (_selectedProductType != 'All')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: Text(
+                _isLoading
+                    ? 'Counting designs...'
+                    : _allProducts.length == 1
+                        ? '1 design'
+                        : '${NumberFormat.decimalPattern().format(_allProducts.length)} designs',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: B2BColors.inkSoft,
+                ),
+              ),
+            ),
           if (_selectedMetalType == 'Instant')
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
@@ -1613,15 +1650,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       return const SizedBox.shrink();
     }
 
-    final displayOptions =
-        (options.contains('All') ? options : ['All', ...options])
-            .toSet()
-            .toList();
+    // Values are combined across product tables, so the data may contain
+    // whitespace/case variants (for example `All `). Normalize and dedupe
+    // them before building the dropdown, then include the UI `All` once.
+    final optionByKey = <String, String>{};
+    for (final rawOption in options) {
+      final option = rawOption.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (option.isEmpty || option.toLowerCase() == 'all') continue;
+      optionByKey.putIfAbsent(option.toLowerCase(), () => option);
+    }
+    final displayOptions = <String>['All', ...optionByKey.values];
+
+    final normalizedSelection = selectedValue?.trim().replaceAll(
+          RegExp(r'\s+'),
+          ' ',
+        );
 
     final currentSelection =
-        (selectedValue == null || !displayOptions.contains(selectedValue))
+        (normalizedSelection == null || normalizedSelection.toLowerCase() == 'all')
             ? 'All'
-            : selectedValue;
+            : optionByKey[normalizedSelection.toLowerCase()] ?? 'All';
 
     // Check if desktop view
     final isDesktop = MediaQuery.of(context).size.width > 700;

@@ -173,24 +173,27 @@ class _SearchOverlayState extends State<SearchOverlay> {
                     ),
                   ],
                 ),
-                child: _currentQuery.isEmpty
-                    ? _buildInitialSuggestions()
-                    : _isLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : _suggestions.isEmpty
-                            ? Center(
-                                child: Text('No results for "$_currentQuery"'))
-                            : ListView.builder(
-                                shrinkWrap: true,
-                                itemCount: _suggestions.length,
-                                itemBuilder: (context, index) {
-                                  final item = _suggestions[index];
-                                  return _buildSuggestionTile(
-                                    item.productTitle,
-                                    leading: const Icon(Icons.search),
-                                  );
-                                },
-                              ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: _currentQuery.isEmpty
+                      ? _buildInitialSuggestions()
+                      : _isLoading
+                          ? const Center(child: CircularProgressIndicator())
+                          : _suggestions.isEmpty
+                              ? Center(
+                                  child: Text('No results for "$_currentQuery"'))
+                              : ListView.builder(
+                                  shrinkWrap: true,
+                                  itemCount: _suggestions.length,
+                                  itemBuilder: (context, index) {
+                                    final item = _suggestions[index];
+                                    return _buildSuggestionTile(
+                                      item.productTitle,
+                                      leading: const Icon(Icons.search),
+                                    );
+                                  },
+                                ),
+                ),
               ),
             ),
           ),

@@ -4,6 +4,7 @@ import '../utils/array_value_utils.dart';
 class JewelryItem {
   /// Integer primary key – kept for internal DB joins only. Never expose in URLs.
   final String id;
+  final Map<String, dynamic> rawProductData;
 
   /// UUID column added to every product table. Use this for all public-facing
   /// URLs, links, and polymorphic table (likes / saves / views / shares) references.
@@ -77,6 +78,7 @@ class JewelryItem {
 
   JewelryItem({
     required this.id,
+    this.rawProductData = const {},
     this.uid,
     this.sku,
     required this.productTitle,
@@ -167,6 +169,7 @@ class JewelryItem {
 
     return JewelryItem(
       id: json['id']?.toString() ?? '',
+      rawProductData: Map<String, dynamic>.from(json),
       uid: _parseString(json['uid']),
       sku: _parseString(json['SKU'] ?? json['sku']),
       productTitle:

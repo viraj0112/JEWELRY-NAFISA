@@ -92,6 +92,8 @@ class HomeScreenState extends State<HomeScreen> {
   // Logo animation state
   double _scrollOffset = 0.0;
   static const double _logoAnimationThreshold = 100.0;
+  bool _showScrollToTop = false;
+  static const double _scrollToTopThreshold = 120.0;
 
   // Onboarding delay timer
   Timer? _onboardingTimer;
@@ -229,11 +231,22 @@ class HomeScreenState extends State<HomeScreen> {
 
   void _onScrollForLogo() {
     final newOffset = _scrollController.position.pixels;
-    if (_scrollOffset != newOffset) {
+    final shouldShowTop = newOffset > _scrollToTopThreshold;
+    if (_scrollOffset != newOffset || _showScrollToTop != shouldShowTop) {
       setState(() {
         _scrollOffset = newOffset;
+        _showScrollToTop = shouldShowTop;
       });
     }
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _loadAdvancedFilters() async {
@@ -1360,6 +1373,8 @@ class HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
       backgroundColor: B2BColors.canvas,
       body: FloatingFilterOverlay(
+        showScrollToTop: _showScrollToTop,
+        onScrollToTop: _scrollToTop,
         config: FloatingFilterConfig(
           selectedMetalType: _selectedMetalType,
           metalTypeOptions:
@@ -1715,6 +1730,26 @@ class HomeScreenState extends State<HomeScreen> {
               child: _buildResetButton(),
             ),
           */
+          // Show the count for the selected Product Type beneath the filter
+          // controls. The older filter hierarchy above is intentionally
+          // commented out; keep this count in the active screen layout.
+          if (_selectedProductType != 'All' &&
+              (_isCountingDesigns || _designCount != null))
+            Padding(
+              padding: const EdgeInsets.only(top: 2.0, bottom: 4.0),
+              child: Text(
+                _isCountingDesigns
+                    ? 'Counting designs...'
+                    : _designCount == 1
+                        ? '1 design'
+                        : '${NumberFormat.decimalPattern().format(_designCount)} designs',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: B2BColors.inkSoft,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -2014,15 +2049,28 @@ class HomeScreenState extends State<HomeScreen> {
       return const SizedBox.shrink();
     }
 
-    final displayOptions =
-        (options.contains('All') ? options : ['All', ...options])
-            .toSet()
-            .toList();
+    // Product type values come from several tables and may contain variants
+    // such as `All ` or repeated whitespace. Normalize and deduplicate them
+    // case-insensitively, then add the UI-only `All` option exactly once.
+    final optionByKey = <String, String>{};
+    for (final rawOption in options) {
+      final option = rawOption.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (option.isEmpty || option.toLowerCase() == 'all') continue;
+      optionByKey.putIfAbsent(option.toLowerCase(), () => option);
+    }
+    final displayOptions = <String>[
+      'All',
+      ...optionByKey.values,
+    ];
 
-    final currentSelection =
-        (selectedValue == null || !displayOptions.contains(selectedValue))
-            ? 'All'
-            : selectedValue;
+    final normalizedSelection = selectedValue?.trim().replaceAll(
+          RegExp(r'\s+'),
+          ' ',
+        );
+    final currentSelection = normalizedSelection == null ||
+            normalizedSelection.toLowerCase() == 'all'
+        ? 'All'
+        : optionByKey[normalizedSelection.toLowerCase()] ?? 'All';
 
     // Check if desktop view
     final isDesktop = MediaQuery.of(context).size.width > 700;
@@ -2253,7 +2301,7 @@ class HomeScreenState extends State<HomeScreen> {
         if (isTapped) {
           setState(() => _tappedItemId = null);
         } else {
-          openProduct(context, item, from: from);
+          openProduct(context, item, from: from, showFullCatalogDetails: true);
         }
       },
       child: HoverLift(

@@ -12,10 +12,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// kept in browser history, so a refreshed page or a shared link simply has no
 /// list and opens a single product with swiping off.
 class ProductBrowseList {
-  const ProductBrowseList(this.items, this.index);
+  const ProductBrowseList(this.items, this.index, {this.showFullCatalogDetails = false});
 
   final List<JewelryItem> items;
   final int index;
+  final bool showFullCatalogDetails;
 
   /// Whether this list was opened on the product named by [identifier] (the
   /// `:identifier` path segment: a uid or an integer id).
@@ -41,13 +42,14 @@ bool isSameProduct(JewelryItem a, JewelryItem b) {
 /// Opens [item]'s page. Pass the list it was shown in as [from] to let the
 /// user swipe through the rest of that list.
 void openProduct(BuildContext context, JewelryItem item,
-    {List<JewelryItem>? from}) {
+    {List<JewelryItem>? from, bool showFullCatalogDetails = false}) {
   final list = from == null ? null : List<JewelryItem>.unmodifiable(from);
   final index = list?.indexWhere((i) => isSameProduct(i, item)) ?? -1;
   context.push(
     productPath(item),
     extra: (list != null && list.length > 1 && index >= 0)
-        ? ProductBrowseList(list, index)
+        ? ProductBrowseList(list, index,
+            showFullCatalogDetails: showFullCatalogDetails)
         : null,
   );
 }
